@@ -22,7 +22,7 @@
 
 **Settings → Actions → General → Workflow permissions → Read and write permissions**.
 
-После первого коммита откройте **Actions → Build latest Flowseal Zapret installer → Run workflow**.
+При изменении файлов сборщика или конфигурации workflow запускается автоматически. Также workflow проверяет релизы Flowseal каждые 6 часов. Для принудительной повторной сборки откройте **Actions → Build latest Flowseal Zapret installer → Run workflow** и установите `force=true`.
 
 ## Выбор каталога
 
