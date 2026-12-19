@@ -5,9 +5,6 @@ setlocal EnableExtensions EnableDelayedExpansion
 set "APP_VERSION=unknown"
 if exist "%~dp0version.txt" set /p "APP_VERSION="<"%~dp0version.txt"
 
-rem Проверяем обновления только в собственном репозитории dovai.
-set "LATEST_VERSION="
-for /f "usebackq delims=" %%V in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $r = Invoke-RestMethod -Uri 'https://api.github.com/repos/konyasha42-oss/zapret-dovai/releases/latest' -TimeoutSec 3 -Headers @{'User-Agent'='dovai-zapret-menu'}; if ($r.tag_name -match '^flowseal-(.+)
 :main_menu
 cls
 echo =====================================================================
