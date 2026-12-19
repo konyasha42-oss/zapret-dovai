@@ -25,7 +25,10 @@ $work = Join-Path $env:RUNNER_TEMP "zapret-build"
 $download = Join-Path $work "upstream.zip"
 $expanded = Join-Path $work "expanded"
 $source = Join-Path $work "source"
+$upstreamRepoDir = Join-Path $env:GITHUB_WORKSPACE "upstream"
 
+Remove-Item $upstreamRepoDir -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Path $upstreamRepoDir -Force | Out-Null
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $expanded, $source -Force | Out-Null
 
@@ -56,7 +59,10 @@ if (-not $upstreamRoot) {
 }
 
 Write-Host "Копирую официальный комплект из $upstreamRoot"
-Get-ChildItem -LiteralPath $upstreamRoot -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $source -Recurse -Force }
+Get-ChildItem -LiteralPath $upstreamRoot -Force | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $source -Recurse -Force
+    Copy-Item -LiteralPath $_.FullName -Destination $upstreamRepoDir -Recurse -Force
+}
 
 # Сохраняем пользовательский BAT. Версия берётся из официального Release tag.
 $customMenu = Join-Path $env:GITHUB_WORKSPACE "custom\Обход меню.bat"
