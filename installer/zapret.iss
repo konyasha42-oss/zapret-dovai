@@ -14,7 +14,6 @@ DefaultGroupName=Zapret
 DisableProgramGroupPage=yes
 Uninstallable=yes
 UninstallDisplayName=Zapret by dovai
-UninstallDisplayIcon={app}\1.ico
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64
 WizardStyle=modern
