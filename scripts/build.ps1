@@ -81,9 +81,60 @@ $configs = @(Get-ChildItem -LiteralPath $source -Filter "general*.bat" -File)
 if ($configs.Count -lt 1) { throw "Не найден ни один general*.bat." }
 
 # Дополнительные пользовательские файлы (например, иконка) можно держать в custom.
+# Пересобираем ICO с несколькими размерами: так Windows корректно отображает
+# значок в списке установленных приложений, свойствах и ярлыках.
 $customIcon = Join-Path $env:GITHUB_WORKSPACE "custom\1.ico"
 if (Test-Path -LiteralPath $customIcon) {
-    Copy-Item -LiteralPath $customIcon -Destination (Join-Path $source "1.ico") -Force
+    Add-Type -AssemblyName System.Drawing
+    $icon = New-Object System.Drawing.Icon($customIcon, 256, 256)
+    $baseBitmap = $icon.ToBitmap()
+    $sizes = @(16, 24, 32, 48, 64, 128, 256)
+    $entries = @()
+
+    foreach ($size in $sizes) {
+        $bitmap = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $graphics.DrawImage($baseBitmap, 0, 0, $size, $size)
+
+        $stream = New-Object System.IO.MemoryStream
+        $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+        $entries += ,@{ Size = $size; Bytes = $stream.ToArray() }
+
+        $stream.Dispose()
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    }
+
+    $icoPath = Join-Path $source "1.ico"
+    $file = [System.IO.File]::Create($icoPath)
+    $writer = New-Object System.IO.BinaryWriter($file)
+    $writer.Write([UInt16]0)
+    $writer.Write([UInt16]1)
+    $writer.Write([UInt16]$entries.Count)
+
+    $offset = 6 + (16 * $entries.Count)
+    foreach ($entry in $entries) {
+        $dimension = if ($entry.Size -eq 256) { [byte]0 } else { [byte]$entry.Size }
+        $writer.Write($dimension)
+        $writer.Write($dimension)
+        $writer.Write([byte]0)
+        $writer.Write([byte]0)
+        $writer.Write([UInt16]1)
+        $writer.Write([UInt16]32)
+        $writer.Write([UInt32]$entry.Bytes.Length)
+        $writer.Write([UInt32]$offset)
+        $offset += $entry.Bytes.Length
+    }
+    foreach ($entry in $entries) { $writer.Write([byte[]]$entry.Bytes) }
+
+    $writer.Dispose()
+    $file.Dispose()
+    $baseBitmap.Dispose()
+    $icon.Dispose()
+    Write-Host "Создан многоразмерный 1.ico: $($sizes -join ', ') px."
 }
 
 "ZAPRET_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
