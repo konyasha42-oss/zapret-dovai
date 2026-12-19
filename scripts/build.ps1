@@ -1,0 +1,86 @@
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+$repo = "Flowseal/zapret-discord-youtube"
+$api = "https://api.github.com/repos/$repo/releases/latest"
+$headers = @{
+    "Accept" = "application/vnd.github+json"
+    "User-Agent" = "dovai-zapret-auto-builder"
+}
+
+Write-Host "Получаю метаданные последнего стабильного релиза Flowseal..."
+$release = Invoke-RestMethod -Uri $api -Headers $headers
+$version = [string]$release.tag_name
+if ([string]::IsNullOrWhiteSpace($version)) { throw "GitHub API не вернул tag_name." }
+if ($release.draft -or $release.prerelease) { throw "Последний релиз оказался draft/prerelease; сборка остановлена." }
+
+$asset = $release.assets | Where-Object {
+    $_.name -eq "zapret-discord-youtube-$version.zip"
+} | Select-Object -First 1
+if (-not $asset) {
+    throw "В релизе $version не найден ожидаемый ZIP: zapret-discord-youtube-$version.zip"
+}
+
+$work = Join-Path $env:RUNNER_TEMP "zapret-build"
+$download = Join-Path $work "upstream.zip"
+$expanded = Join-Path $work "expanded"
+$source = Join-Path $work "source"
+
+Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Path $expanded, $source -Force | Out-Null
+
+Write-Host "Скачиваю $($asset.name)..."
+Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $download -Headers $headers
+$actualHash = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant()
+$expectedHash = ([string]$asset.digest -replace '^sha256:', '').ToLowerInvariant()
+if ($expectedHash -and $actualHash -ne $expectedHash) {
+    throw "SHA-256 не совпадает. Ожидался $expectedHash, получен $actualHash."
+}
+
+Expand-Archive -LiteralPath $download -DestinationPath $expanded -Force
+
+# Ищем корень ZIP, где находятся service.bat, general.bat и ожидаемые каталоги.
+$candidates = Get-ChildItem -LiteralPath $expanded -Filter "service.bat" -File -Recurse |
+    Where-Object {
+        $root = $_.Directory.FullName
+        (Test-Path (Join-Path $root "general.bat")) -and
+        (Test-Path (Join-Path $root "bin")) -and
+        (Test-Path (Join-Path $root "lua")) -and
+        (Test-Path (Join-Path $root "lists")) -and
+        (Test-Path (Join-Path $root "utils"))
+    }
+
+$upstreamRoot = $candidates | Select-Object -First 1 | ForEach-Object { $_.Directory.FullName }
+if (-not $upstreamRoot) {
+    throw "Не удалось определить корень официального архива: отсутствуют service.bat/general.bat или ожидаемые каталоги."
+}
+
+Write-Host "Копирую официальный комплект из $upstreamRoot"
+Copy-Item -Path (Join-Path $upstreamRoot "*") -Destination $source -Recurse -Force
+
+# Сохраняем пользовательский BAT. Версия берётся из официального Release tag.
+$customMenu = Join-Path $env:GITHUB_WORKSPACE "custom\Обход меню.bat"
+if (-not (Test-Path -LiteralPath $customMenu)) { throw "В репозитории отсутствует custom\Обход меню.bat." }
+Copy-Item -LiteralPath $customMenu -Destination (Join-Path $source "Обход меню.bat") -Force
+Set-Content -LiteralPath (Join-Path $source "version.txt") -Value $version -Encoding UTF8
+
+# Проверки комплектности — не публикуем сборку при изменении структуры upstream.
+$required = @("service.bat", "general.bat", "Обход меню.bat", "bin", "lua", "lists", "utils")
+foreach ($item in $required) {
+    if (-not (Test-Path -LiteralPath (Join-Path $source $item))) {
+        throw "После подготовки отсутствует обязательный компонент: $item"
+    }
+}
+$configs = @(Get-ChildItem -LiteralPath $source -Filter "general*.bat" -File)
+if ($configs.Count -lt 1) { throw "Не найден ни один general*.bat." }
+
+# Дополнительные пользовательские файлы (например, иконка) можно держать в custom.
+$customIcon = Join-Path $env:GITHUB_WORKSPACE "custom\1.ico"
+if (Test-Path -LiteralPath $customIcon) {
+    Copy-Item -LiteralPath $customIcon -Destination (Join-Path $source "1.ico") -Force
+}
+
+"ZAPRET_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+"BUILD_SOURCE_DIR=$source" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+"BUILD_OUTPUT_DIR=$env:GITHUB_WORKSPACE\dist" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+Write-Host "Подготовлена версия $version. Найдено конфигураций: $($configs.Count)"
