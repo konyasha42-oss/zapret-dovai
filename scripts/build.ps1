@@ -92,19 +92,49 @@ if (Test-Path -LiteralPath $customIcon) {
     $entries = @()
 
     foreach ($size in $sizes) {
+        # Классический ICO DIB (BMP), а не PNG внутри ICO:
+        # некоторые окна Windows некорректно извлекают PNG-кадры из значков.
         $bitmap = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
         $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
         $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
         $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
         $graphics.DrawImage($baseBitmap, 0, 0, $size, $size)
-
-        $stream = [System.IO.MemoryStream]::new()
-        $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
-        $entries += ,@{ Size = $size; Bytes = $stream.ToArray() }
-
-        $stream.Dispose()
         $graphics.Dispose()
+
+        $imageStream = [System.IO.MemoryStream]::new()
+        $imageWriter = [System.IO.BinaryWriter]::new($imageStream)
+        $imageWriter.Write([UInt32]40)                 # BITMAPINFOHEADER
+        $imageWriter.Write([Int32]$size)
+        $imageWriter.Write([Int32]($size * 2))         # XOR + AND masks
+        $imageWriter.Write([UInt16]1)
+        $imageWriter.Write([UInt16]32)
+        $imageWriter.Write([UInt32]0)                  # BI_RGB
+        $imageWriter.Write([UInt32]($size * $size * 4))
+        $imageWriter.Write([Int32]0)
+        $imageWriter.Write([Int32]0)
+        $imageWriter.Write([UInt32]0)
+        $imageWriter.Write([UInt32]0)
+
+        # 32-bit BGRA pixels, bottom-up as required by ICO DIB.
+        for ($y = $size - 1; $y -ge 0; $y--) {
+            for ($x = 0; $x -lt $size; $x++) {
+                $pixel = $bitmap.GetPixel($x, $y)
+                $imageWriter.Write([byte]$pixel.B)
+                $imageWriter.Write([byte]$pixel.G)
+                $imageWriter.Write([byte]$pixel.R)
+                $imageWriter.Write([byte]$pixel.A)
+            }
+        }
+
+        # 1-bit AND mask, padded to 32-bit rows; all pixels opaque to mask.
+        $maskStride = [int]([Math]::Ceiling($size / 32.0) * 4)
+        $mask = New-Object byte[] ($maskStride * $size)
+        $imageWriter.Write([byte[]]$mask)
+        $imageWriter.Flush()
+        $entries += ,@{ Size = $size; Bytes = $imageStream.ToArray() }
+        $imageWriter.Dispose()
+        $imageStream.Dispose()
         $bitmap.Dispose()
     }
 
