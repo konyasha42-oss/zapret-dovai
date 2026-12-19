@@ -86,20 +86,20 @@ if ($configs.Count -lt 1) { throw "Не найден ни один general*.bat.
 $customIcon = Join-Path $env:GITHUB_WORKSPACE "custom\1.ico"
 if (Test-Path -LiteralPath $customIcon) {
     Add-Type -AssemblyName System.Drawing
-    $icon = New-Object System.Drawing.Icon($customIcon, 256, 256)
+    $icon = [System.Drawing.Icon]::new($customIcon, 256, 256)
     $baseBitmap = $icon.ToBitmap()
     $sizes = @(16, 24, 32, 48, 64, 128, 256)
     $entries = @()
 
     foreach ($size in $sizes) {
-        $bitmap = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $bitmap = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
         $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
         $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
         $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
         $graphics.DrawImage($baseBitmap, 0, 0, $size, $size)
 
-        $stream = New-Object System.IO.MemoryStream
+        $stream = [System.IO.MemoryStream]::new()
         $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
         $entries += ,@{ Size = $size; Bytes = $stream.ToArray() }
 
