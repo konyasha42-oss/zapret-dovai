@@ -1,6 +1,13 @@
 name: Build latest Flowseal Zapret installer
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/update.yml"
+      - "scripts/**"
+      - "installer/**"
+      - "custom/**"
   workflow_dispatch:
     inputs:
       force:
@@ -58,7 +65,7 @@ jobs:
           New-Item -ItemType Directory -Path "$env:BUILD_OUTPUT_DIR" -Force | Out-Null
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { throw "ISCC.exe не найден после установки Inno Setup." }
-          & $iscc "/DAppVersion=$env:ZAPRET_VERSION" "/DSourceDir=$env:BUILD_SOURCE_DIR" "installer\zapret.iss"
+          & $iscc "/DAppVersion=$env:ZAPRET_VERSION" "/DSourceDir=$env:BUILD_SOURCE_DIR" "/O$env:BUILD_OUTPUT_DIR" "installer\zapret.iss"
           if ($LASTEXITCODE -ne 0) { throw "Сборка Inno Setup завершилась с кодом $LASTEXITCODE." }
 
       - name: Publish release
