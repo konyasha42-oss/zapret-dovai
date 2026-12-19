@@ -38,8 +38,6 @@ Name: "{autodesktop}\Zapret"; Filename: "{app}\Обход меню.bat"; Working
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall-cleanup.ps1"""; Flags: runhidden waituntilterminated
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}"
 
 [Run]
 Filename: "{app}\Обход меню.bat"; Description: "Запустить меню Zapret"; Flags: postinstall nowait skipifsilent; Tasks: launchmenu
