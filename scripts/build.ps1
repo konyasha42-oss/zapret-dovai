@@ -56,7 +56,7 @@ if (-not $upstreamRoot) {
 }
 
 Write-Host "Копирую официальный комплект из $upstreamRoot"
-Copy-Item -Path (Join-Path $upstreamRoot "*") -Destination $source -Recurse -Force
+Get-ChildItem -LiteralPath $upstreamRoot -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $source -Recurse -Force }
 
 # Сохраняем пользовательский BAT. Версия берётся из официального Release tag.
 $customMenu = Join-Path $env:GITHUB_WORKSPACE "custom\Обход меню.bat"
