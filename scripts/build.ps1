@@ -80,6 +80,11 @@ foreach ($item in $required) {
 $configs = @(Get-ChildItem -LiteralPath $source -Filter "general*.bat" -File)
 if ($configs.Count -lt 1) { throw "Не найден ни один general*.bat." }
 
+# Добавляем сценарий полной очистки служб и процессов при деинсталляции.
+$cleanupScript = Join-Path $env:GITHUB_WORKSPACE "custom\uninstall-cleanup.ps1"
+if (-not (Test-Path -LiteralPath $cleanupScript)) { throw "Не найден custom\uninstall-cleanup.ps1." }
+Copy-Item -LiteralPath $cleanupScript -Destination (Join-Path $source "uninstall-cleanup.ps1") -Force
+
 # Дополнительные пользовательские файлы (например, иконка) можно держать в custom.
 # Пересобираем ICO с несколькими размерами: так Windows корректно отображает
 # значок в списке установленных приложений, свойствах и ярлыках.
