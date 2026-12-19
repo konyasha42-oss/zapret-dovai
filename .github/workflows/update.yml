@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          FORCE_BUILD: ${{ inputs.force }}
+          FORCE_BUILD: ${{ inputs.force || github.event_name == 'push' }}
         run: |
           $tag = "flowseal-$env:ZAPRET_VERSION"
           $headers = @{
@@ -110,15 +110,33 @@ jobs:
           - Установщик позволяет выбрать папку назначения.
           "@
 
-          $releaseBody = @{
-            tag_name = $tag
-            name = "Zapret Installer VER $env:ZAPRET_VERSION"
-            body = $notes
-            draft = $false
-            prerelease = $false
-          } | ConvertTo-Json -Depth 5
+          $releaseUri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag"
+          $release = $null
+          try {
+            $release = Invoke-RestMethod -Uri $releaseUri -Headers $headers
+          } catch {
+            $statusCode = 0
+            if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+              $statusCode = [int]$_.Exception.Response.StatusCode
+            }
+            if ($statusCode -ne 404) { throw }
+          }
 
-          $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases" -Headers $headers -ContentType "application/json" -Body $releaseBody
+          if ($release) {
+            foreach ($asset in @($release.assets | Where-Object { $_.name -eq $exe.Name })) {
+              Invoke-RestMethod -Method Delete -Uri $asset.url -Headers $headers | Out-Null
+              Write-Host "Удалён предыдущий asset $($asset.name)."
+            }
+          } else {
+            $releaseBody = @{
+              tag_name = $tag
+              name = "Zapret Installer VER $env:ZAPRET_VERSION"
+              body = $notes
+              draft = $false
+              prerelease = $false
+            } | ConvertTo-Json -Depth 5
+            $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases" -Headers $headers -ContentType "application/json" -Body $releaseBody
+          }
 
           $uploadUri = "https://uploads.github.com/repos/$env:GITHUB_REPOSITORY/releases/$($release.id)/assets?name=$([uri]::EscapeDataString($exe.Name))"
           Invoke-WebRequest -Method Post -Uri $uploadUri -Headers ($headers + @{ "Content-Type" = "application/octet-stream" }) -InFile $exe.FullName | Out-Null
