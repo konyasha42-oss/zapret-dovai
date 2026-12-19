@@ -36,5 +36,11 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 [Icons]
 Name: "{autodesktop}\Zapret"; Filename: "{app}\Обход меню.bat"; WorkingDir: "{app}"; IconFilename: "{app}\1.ico"; Tasks: desktopicon
 
+[UninstallRun]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command \"$ErrorActionPreference='SilentlyContinue'; Stop-Service -Name zapret -Force; sc.exe delete zapret | Out-Null; Get-Process winws2 -ErrorAction SilentlyContinue | Stop-Process -Force\""; Flags: runhidden waituntilterminated
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}"
+
 [Run]
 Filename: "{app}\Обход меню.bat"; Description: "Запустить меню Zapret"; Flags: postinstall nowait skipifsilent; Tasks: launchmenu
