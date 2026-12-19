@@ -85,92 +85,115 @@ $cleanupScript = Join-Path $env:GITHUB_WORKSPACE "custom\uninstall-cleanup.ps1"
 if (-not (Test-Path -LiteralPath $cleanupScript)) { throw "Не найден custom\uninstall-cleanup.ps1." }
 Copy-Item -LiteralPath $cleanupScript -Destination (Join-Path $source "uninstall-cleanup.ps1") -Force
 
-# Дополнительные пользовательские файлы (например, иконка) можно держать в custom.
-# Пересобираем ICO с несколькими размерами: так Windows корректно отображает
-# значок в списке установленных приложений, свойствах и ярлыках.
-$customIcon = Join-Path $env:GITHUB_WORKSPACE "custom\1.ico"
-if (Test-Path -LiteralPath $customIcon) {
-    Add-Type -AssemblyName System.Drawing
-    $icon = [System.Drawing.Icon]::new($customIcon, 256, 256)
-    $baseBitmap = $icon.ToBitmap()
-    $sizes = @(16, 24, 32, 48, 64, 128, 256)
-    $entries = @()
+# Создаём чистую версию иконки специально для Windows:
+# убираем фотографический/мелкодетальный фон исходника, который превращался
+# в нечитаемые полосы при показе в 16–32 px. Сохраняем узнаваемую белую Z.
+Add-Type -AssemblyName System.Drawing
+$baseBitmap = [System.Drawing.Bitmap]::new(256, 256, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$graphics = [System.Drawing.Graphics]::FromImage($baseBitmap)
+$graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+$graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+$graphics.Clear([System.Drawing.Color]::Transparent)
 
-    foreach ($size in $sizes) {
-        # Классический ICO DIB (BMP), а не PNG внутри ICO:
-        # некоторые окна Windows некорректно извлекают PNG-кадры из значков.
-        $bitmap = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-        $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-        $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
-        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        $graphics.DrawImage($baseBitmap, 0, 0, $size, $size)
-        $graphics.Dispose()
+# Solid blue rounded tile with generous padding.
+$tile = [System.Drawing.Drawing2D.GraphicsPath]::new()
+$tile.AddArc(20, 20, 44, 44, 180, 90)
+$tile.AddArc(192, 20, 44, 44, 270, 90)
+$tile.AddArc(192, 192, 44, 44, 0, 90)
+$tile.AddArc(20, 192, 44, 44, 90, 90)
+$tile.CloseFigure()
+$blue = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 35, 126, 190))
+$graphics.FillPath($blue, $tile)
 
-        $imageStream = [System.IO.MemoryStream]::new()
-        $imageWriter = [System.IO.BinaryWriter]::new($imageStream)
-        $imageWriter.Write([UInt32]40)                 # BITMAPINFOHEADER
-        $imageWriter.Write([Int32]$size)
-        $imageWriter.Write([Int32]($size * 2))         # XOR + AND masks
-        $imageWriter.Write([UInt16]1)
-        $imageWriter.Write([UInt16]32)
-        $imageWriter.Write([UInt32]0)                  # BI_RGB
-        $imageWriter.Write([UInt32]($size * $size * 4))
-        $imageWriter.Write([Int32]0)
-        $imageWriter.Write([Int32]0)
-        $imageWriter.Write([UInt32]0)
-        $imageWriter.Write([UInt32]0)
+# Bold geometric Z, drawn as a single white polygon for crisp small-size rendering.
+$zBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
+$zPoints = [System.Drawing.Point[]]@(
+    [System.Drawing.Point]::new(68, 76),
+    [System.Drawing.Point]::new(188, 76),
+    [System.Drawing.Point]::new(188, 101),
+    [System.Drawing.Point]::new(111, 179),
+    [System.Drawing.Point]::new(188, 179),
+    [System.Drawing.Point]::new(188, 204),
+    [System.Drawing.Point]::new(68, 204),
+    [System.Drawing.Point]::new(68, 179),
+    [System.Drawing.Point]::new(145, 101),
+    [System.Drawing.Point]::new(68, 101)
+)
+$graphics.FillPolygon($zBrush, $zPoints)
+$graphics.Dispose()
+$blue.Dispose()
+$zBrush.Dispose()
+$tile.Dispose()
 
-        # 32-bit BGRA pixels, bottom-up as required by ICO DIB.
-        for ($y = $size - 1; $y -ge 0; $y--) {
-            for ($x = 0; $x -lt $size; $x++) {
-                $pixel = $bitmap.GetPixel($x, $y)
-                $imageWriter.Write([byte]$pixel.B)
-                $imageWriter.Write([byte]$pixel.G)
-                $imageWriter.Write([byte]$pixel.R)
-                $imageWriter.Write([byte]$pixel.A)
-            }
+$sizes = @(16, 24, 32, 48, 64, 128, 256)
+$entries = @()
+foreach ($size in $sizes) {
+    # Classic ICO DIB frames (BMP), not PNG frames.
+    $bitmap = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($bitmap)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.DrawImage($baseBitmap, 0, 0, $size, $size)
+    $g.Dispose()
+
+    $imageStream = [System.IO.MemoryStream]::new()
+    $imageWriter = [System.IO.BinaryWriter]::new($imageStream)
+    $imageWriter.Write([UInt32]40)
+    $imageWriter.Write([Int32]$size)
+    $imageWriter.Write([Int32]($size * 2))
+    $imageWriter.Write([UInt16]1)
+    $imageWriter.Write([UInt16]32)
+    $imageWriter.Write([UInt32]0)
+    $imageWriter.Write([UInt32]($size * $size * 4))
+    $imageWriter.Write([Int32]0)
+    $imageWriter.Write([Int32]0)
+    $imageWriter.Write([UInt32]0)
+    $imageWriter.Write([UInt32]0)
+
+    for ($y = $size - 1; $y -ge 0; $y--) {
+        for ($x = 0; $x -lt $size; $x++) {
+            $pixel = $bitmap.GetPixel($x, $y)
+            $imageWriter.Write([byte]$pixel.B)
+            $imageWriter.Write([byte]$pixel.G)
+            $imageWriter.Write([byte]$pixel.R)
+            $imageWriter.Write([byte]$pixel.A)
         }
-
-        # 1-bit AND mask, padded to 32-bit rows; all pixels opaque to mask.
-        $maskStride = [int]([Math]::Ceiling($size / 32.0) * 4)
-        $mask = New-Object byte[] ($maskStride * $size)
-        $imageWriter.Write([byte[]]$mask)
-        $imageWriter.Flush()
-        $entries += ,@{ Size = $size; Bytes = $imageStream.ToArray() }
-        $imageWriter.Dispose()
-        $imageStream.Dispose()
-        $bitmap.Dispose()
     }
-
-    $icoPath = Join-Path $source "1.ico"
-    $file = [System.IO.File]::Create($icoPath)
-    $writer = New-Object System.IO.BinaryWriter($file)
-    $writer.Write([UInt16]0)
-    $writer.Write([UInt16]1)
-    $writer.Write([UInt16]$entries.Count)
-
-    $offset = 6 + (16 * $entries.Count)
-    foreach ($entry in $entries) {
-        $dimension = if ($entry.Size -eq 256) { [byte]0 } else { [byte]$entry.Size }
-        $writer.Write($dimension)
-        $writer.Write($dimension)
-        $writer.Write([byte]0)
-        $writer.Write([byte]0)
-        $writer.Write([UInt16]1)
-        $writer.Write([UInt16]32)
-        $writer.Write([UInt32]$entry.Bytes.Length)
-        $writer.Write([UInt32]$offset)
-        $offset += $entry.Bytes.Length
-    }
-    foreach ($entry in $entries) { $writer.Write([byte[]]$entry.Bytes) }
-
-    $writer.Dispose()
-    $file.Dispose()
-    $baseBitmap.Dispose()
-    $icon.Dispose()
-    Write-Host "Создан многоразмерный 1.ico: $($sizes -join ', ') px."
+    $maskStride = [int]([Math]::Ceiling($size / 32.0) * 4)
+    $imageWriter.Write([byte[]](New-Object byte[] ($maskStride * $size)))
+    $imageWriter.Flush()
+    $entries += ,@{ Size = $size; Bytes = $imageStream.ToArray() }
+    $imageWriter.Dispose()
+    $imageStream.Dispose()
+    $bitmap.Dispose()
 }
+
+$icoPath = Join-Path $source "1.ico"
+$file = [System.IO.File]::Create($icoPath)
+$writer = [System.IO.BinaryWriter]::new($file)
+$writer.Write([UInt16]0)
+$writer.Write([UInt16]1)
+$writer.Write([UInt16]$entries.Count)
+$offset = 6 + (16 * $entries.Count)
+foreach ($entry in $entries) {
+    $dimension = if ($entry.Size -eq 256) { [byte]0 } else { [byte]$entry.Size }
+    $writer.Write($dimension)
+    $writer.Write($dimension)
+    $writer.Write([byte]0)
+    $writer.Write([byte]0)
+    $writer.Write([UInt16]1)
+    $writer.Write([UInt16]32)
+    $writer.Write([UInt32]$entry.Bytes.Length)
+    $writer.Write([UInt32]$offset)
+    $offset += $entry.Bytes.Length
+}
+foreach ($entry in $entries) { $writer.Write([byte[]]$entry.Bytes) }
+$writer.Dispose()
+$file.Dispose()
+$baseBitmap.Dispose()
+Write-Host "Создана чистая многоразмерная иконка 1.ico: $($sizes -join ', ') px."
 
 # Создаём безвредный EXE-контейнер с ресурсом иконки для Windows Apps.
 # Он нужен только как источник значка и не выполняет никаких действий.
