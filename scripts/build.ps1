@@ -172,6 +172,22 @@ if (Test-Path -LiteralPath $customIcon) {
     Write-Host "Создан многоразмерный 1.ico: $($sizes -join ', ') px."
 }
 
+# Создаём безвредный EXE-контейнер с ресурсом иконки для Windows Apps.
+# Он нужен только как источник значка и не выполняет никаких действий.
+$iconHostSource = Join-Path $work "iconhost.cs"
+$iconHostExe = Join-Path $source "zapret-icon.exe"
+Set-Content -LiteralPath $iconHostSource -Value 'internal static class IconHost { private static void Main() { } }' -Encoding ASCII
+$csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path -LiteralPath $csc)) {
+    $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe"
+}
+if (-not (Test-Path -LiteralPath $csc)) { throw "Не найден C# compiler для создания iconhost EXE." }
+& $csc /nologo /target:winexe "/win32icon:$((Join-Path $source '1.ico'))" "/out:$iconHostExe" $iconHostSource
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $iconHostExe)) {
+    throw "Не удалось создать EXE-источник иконки."
+}
+Write-Host "Создан zapret-icon.exe для отображения значка в Windows Apps."
+
 "ZAPRET_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 "BUILD_SOURCE_DIR=$source" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 "BUILD_OUTPUT_DIR=$env:GITHUB_WORKSPACE\dist" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
