@@ -34,7 +34,7 @@ echo Выберите конфигурацию (нажмите цифру и Ent
 echo.
 
 set "config_count=0"
-for /f "delims=" %%F in ('dir /b /a-d "%~dp0general*.bat" 2^>nul ^| sort') do (
+for /f "delims=" %%F in ('powershell -NoProfile -Command "Get-ChildItem -LiteralPath '%~dp0' -Filter 'general*.bat' -File ^| Sort-Object @{Expression={if ($_.BaseName -match 'ALT(\d+)') {[int]$matches[1]} else {9999}}}, Name ^| ForEach-Object {$_.Name}"') do (
     set /a config_count+=1
     echo  [!config_count!] — %%~nF
 )
@@ -63,7 +63,7 @@ if defined invalid goto invalid_choice
 
 set "selected_file="
 set "config_count=0"
-for /f "delims=" %%F in ('dir /b /a-d "%~dp0general*.bat" 2^>nul ^| sort') do (
+for /f "delims=" %%F in ('powershell -NoProfile -Command "Get-ChildItem -LiteralPath '%~dp0' -Filter 'general*.bat' -File ^| Sort-Object @{Expression={if ($_.BaseName -match 'ALT(\d+)') {[int]$matches[1]} else {9999}}}, Name ^| ForEach-Object {$_.Name}"') do (
     set /a config_count+=1
     if "!config_count!"=="!selection!" set "selected_file=%%F"
 )
