@@ -8,6 +8,7 @@ AppId={{A8D2F7D1-2B9C-4D1C-9C2E-8F7A8C1D2026}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=dovai
+SetupIconFile={#SourceDir}\\1.ico
 DefaultDirName=C:\Zapret
 DefaultGroupName=Zapret
 DisableProgramGroupPage=yes
@@ -25,9 +26,13 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "launchmenu"; Description: "Запустить меню Zapret после распаковки"; Flags: unchecked
+Name: "desktopicon"; Description: "Создать ярлык Zapret на рабочем столе"; GroupDescription: "Дополнительные параметры:"; Flags: unchecked
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autodesktop}\\Zapret"; Filename: "{app}\\Обход меню.bat"; WorkingDir: "{app}"; IconFilename: "{app}\\1.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Обход меню.bat"; Description: "Запустить меню Zapret"; Flags: postinstall nowait skipifsilent; Tasks: launchmenu
