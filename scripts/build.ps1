@@ -85,46 +85,56 @@ $cleanupScript = Join-Path $env:GITHUB_WORKSPACE "custom\uninstall-cleanup.ps1"
 if (-not (Test-Path -LiteralPath $cleanupScript)) { throw "Не найден custom\uninstall-cleanup.ps1." }
 Copy-Item -LiteralPath $cleanupScript -Destination (Join-Path $source "uninstall-cleanup.ps1") -Force
 
-# Создаём чистую версию иконки специально для Windows:
-# убираем фотографический/мелкодетальный фон исходника, который превращался
-# в нечитаемые полосы при показе в 16–32 px. Сохраняем узнаваемую белую Z.
+# Рисуем исходник в 4x разрешении и только затем уменьшаем до 256 px.
+# Суперсэмплинг сглаживает диагонали Z и скругления, особенно заметные на ярлыке.
 Add-Type -AssemblyName System.Drawing
-$baseBitmap = [System.Drawing.Bitmap]::new(256, 256, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-$graphics = [System.Drawing.Graphics]::FromImage($baseBitmap)
+$scale = 4
+$hi = 256 * $scale
+$largeBitmap = [System.Drawing.Bitmap]::new($hi, $hi, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$graphics = [System.Drawing.Graphics]::FromImage($largeBitmap)
 $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
 $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
 $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
 $graphics.Clear([System.Drawing.Color]::Transparent)
 
-# Solid blue rounded tile with generous padding.
 $tile = [System.Drawing.Drawing2D.GraphicsPath]::new()
-$tile.AddArc(20, 20, 44, 44, 180, 90)
-$tile.AddArc(192, 20, 44, 44, 270, 90)
-$tile.AddArc(192, 192, 44, 44, 0, 90)
-$tile.AddArc(20, 192, 44, 44, 90, 90)
+$tile.AddArc(20*$scale, 20*$scale, 44*$scale, 44*$scale, 180, 90)
+$tile.AddArc(192*$scale, 20*$scale, 44*$scale, 44*$scale, 270, 90)
+$tile.AddArc(192*$scale, 192*$scale, 44*$scale, 44*$scale, 0, 90)
+$tile.AddArc(20*$scale, 192*$scale, 44*$scale, 44*$scale, 90, 90)
 $tile.CloseFigure()
 $blue = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 35, 126, 190))
 $graphics.FillPath($blue, $tile)
 
-# Bold geometric Z, drawn as a single white polygon for crisp small-size rendering.
 $zBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
 $zPoints = [System.Drawing.Point[]]@(
-    [System.Drawing.Point]::new(68, 76),
-    [System.Drawing.Point]::new(188, 76),
-    [System.Drawing.Point]::new(188, 101),
-    [System.Drawing.Point]::new(111, 179),
-    [System.Drawing.Point]::new(188, 179),
-    [System.Drawing.Point]::new(188, 204),
-    [System.Drawing.Point]::new(68, 204),
-    [System.Drawing.Point]::new(68, 179),
-    [System.Drawing.Point]::new(145, 101),
-    [System.Drawing.Point]::new(68, 101)
+    [System.Drawing.Point]::new(68*$scale, 76*$scale),
+    [System.Drawing.Point]::new(188*$scale, 76*$scale),
+    [System.Drawing.Point]::new(188*$scale, 101*$scale),
+    [System.Drawing.Point]::new(111*$scale, 179*$scale),
+    [System.Drawing.Point]::new(188*$scale, 179*$scale),
+    [System.Drawing.Point]::new(188*$scale, 204*$scale),
+    [System.Drawing.Point]::new(68*$scale, 204*$scale),
+    [System.Drawing.Point]::new(68*$scale, 179*$scale),
+    [System.Drawing.Point]::new(145*$scale, 101*$scale),
+    [System.Drawing.Point]::new(68*$scale, 101*$scale)
 )
 $graphics.FillPolygon($zBrush, $zPoints)
 $graphics.Dispose()
 $blue.Dispose()
 $zBrush.Dispose()
 $tile.Dispose()
+
+# Один качественный downsample с 1024 до 256, далее — размеры ICO.
+$baseBitmap = [System.Drawing.Bitmap]::new(256, 256, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$downsample = [System.Drawing.Graphics]::FromImage($baseBitmap)
+$downsample.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+$downsample.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$downsample.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+$downsample.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+$downsample.DrawImage($largeBitmap, 0, 0, 256, 256)
+$downsample.Dispose()
+$largeBitmap.Dispose()
 
 $sizes = @(16, 24, 32, 48, 64, 128, 256)
 $entries = @()
